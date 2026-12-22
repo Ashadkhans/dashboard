@@ -1,0 +1,1602 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parental Control Web</title>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f1f5f9; color: #0f172a; padding-bottom: 92px; }
+    .topbar { background: #1e293b; color: #fff; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 20; }
+    .topbar h1 { font-size: 18px; font-weight: 700; }
+    .top-badges { display: flex; gap: 8px; align-items: center; }
+    .badge { background: #22c55e; color: #fff; font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+    .badge.offline { background: #ef4444; }
+    .badge.count { background: #334155; color: #e2e8f0; }
+
+    .container { max-width: 640px; margin: 14px auto; padding: 0 14px; }
+
+    .devices-box { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); margin-bottom: 12px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .section-title { font-size: 13px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.4px; }
+    .clean-controls { display: flex; align-items: center; gap: 8px; }
+    .clean-select { border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-size: 11.5px; background: #f8fafc; color: #334155; font-weight: 600; outline: none; }
+
+    .device-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+    .device-chip { position: relative; flex: 0 0 auto; min-width: 162px; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; cursor: pointer; background: #f8fafc; transition: 0.2s; }
+    .device-chip.active { border-color: #2563eb; background: #eff6ff; box-shadow: 0 2px 6px rgba(37,99,235,0.15); }
+    .chip-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .chip-name { font-size: 14px; font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 112px; }
+    .chip-actions { display: flex; align-items: center; gap: 6px; }
+    .del-dev-btn { border: none; background: #fee2e2; color: #dc2626; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; font-weight: 800; line-height: 20px; text-align: center; cursor: pointer; }
+    .del-dev-btn:hover { background: #dc2626; color: #fff; }
+    .chip-id { font-size: 11px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+    .dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,0.2); }
+    .dot.off { background: #ef4444; }
+    .chip-state { font-size: 11px; font-weight: 600; margin-top: 4px; }
+    .chip-state.on { color: #16a34a; }
+    .chip-state.off { color: #dc2626; }
+
+    .status-card { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 12.5px; color: #475569; box-shadow: 0 1px 3px rgba(0,0,0,0.06); margin-bottom: 12px; }
+    .status-meta { display: flex; flex-direction: column; gap: 3px; }
+    .status-btns { display: flex; gap: 8px; flex-wrap: nowrap; align-items: center; }
+    .sync-btn { background: #0f172a; color: #fff; border: none; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .live-btn { background: linear-gradient(135deg, #2563eb, #0ea5e9); color: #fff; border: none; border-radius: 8px; padding: 9px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; box-shadow: 0 2px 8px rgba(37,99,235,0.25); }
+    .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+    .sync-btn:active, .live-btn:active { transform: scale(0.97); }
+    .sync-btn:disabled, .live-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .tab-btn { position: relative; padding: 12px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; background: #e2e8f0; color: #334155; transition: 0.2s; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .tab-btn.active { background: #2563eb; color: #fff; }
+    .tab-unread { background: #ef4444; color: #fff; font-size: 10.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px; line-height: 1.2; }
+
+    .panel { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .filter-pills { display: flex; gap: 8px; margin-bottom: 10px; }
+    .pill-btn { flex: 1; padding: 7px 10px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+    .pill-btn.active { background: #1e293b; color: #fff; border-color: #1e293b; }
+
+    .search-box { width: 100%; padding: 10px 13px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 13.5px; margin-bottom: 10px; outline: none; }
+    .search-box:focus { border-color: #2563eb; }
+    .app-row { display: flex; justify-content: space-between; align-items: center; padding: 11px 4px; border-bottom: 1px solid #f1f5f9; }
+    .app-row:last-child { border-bottom: none; }
+    .app-info { flex: 1; padding-right: 12px; overflow: hidden; }
+    .app-name { font-size: 15px; font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-pkg { font-size: 12px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+    .switch { position: relative; display: inline-block; width: 48px; height: 26px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background-color: #cbd5e1; transition: 0.2s; border-radius: 34px; }
+    .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px; background-color: white; transition: 0.2s; border-radius: 50%; }
+    input:checked + .slider { background-color: #2563eb; }
+    input:checked + .slider:before { transform: translateX(22px); }
+
+    .ans-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #f8fafc; }
+    .ans-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 6px; }
+    .ans-time-wrap { text-align: right; font-weight: 500; color: #64748b; font-size: 11px; white-space: nowrap; }
+    .ans-rel-time { color: #2563eb; font-weight: 700; margin-right: 4px; }
+    .ans-text { font-size: 13px; color: #334155; line-height: 1.5; word-break: break-word; }
+    .empty-msg { text-align: center; padding: 24px 12px; color: #64748b; font-size: 13.5px; }
+
+    .bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #ffffff; border-top: 1px solid #e2e8f0; padding: 10px 14px; display: flex; justify-content: center; z-index: 25; box-shadow: 0 -2px 10px rgba(0,0,0,0.06); }
+    .bottom-inner { width: 100%; max-width: 640px; display: flex; gap: 10px; }
+    .launch-btn { flex: 1; background: #16a34a; color: #fff; border: none; border-radius: 10px; padding: 13px 16px; font-size: 14px; font-weight: 700; cursor: pointer; }
+    .launch-btn:active { transform: scale(0.98); }
+    .launch-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+    .toast { position: fixed; top: 68px; left: 50%; transform: translateX(-50%); background: #0f172a; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600; z-index: 95; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.28); text-align: center; max-width: 92%; }
+
+    /* AirDroid-Style Connecting Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(4px); z-index: 60; display: none; align-items: center; justify-content: center; padding: 18px; }
+    .modal-backdrop.show { display: flex; }
+    .connect-card { background: #ffffff; width: 100%; max-width: 400px; border-radius: 14px; padding: 24px 20px 18px; box-shadow: 0 20px 45px rgba(0,0,0,0.35); text-align: center; }
+    .connect-title { font-size: 16px; font-weight: 700; color: #0f172a; margin-bottom: 10px; }
+    .connect-step { font-size: 12.5px; color: #475569; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 22px; margin-bottom: 14px; }
+    .spin { width: 14px; height: 14px; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .prog-track { height: 7px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-bottom: 12px; }
+    .prog-bar { height: 100%; width: 18%; background: linear-gradient(90deg, #0ea5e9, #2563eb); border-radius: 999px; transition: width 0.35s ease; }
+    .connect-tip { font-size: 11.5px; color: #64748b; line-height: 1.45; margin-bottom: 16px; }
+    .connect-actions { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid #f1f5f9; padding-top: 12px; }
+    .c-btn { flex: 1; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; padding: 8px 12px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+    .c-btn.primary { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+    /* Separate Full-Screen AirDroid-Style Live Monitoring Page */
+    .live-page { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(56,189,248,0.16), transparent 38%),
+        radial-gradient(circle at 80% 18%, rgba(99,102,241,0.22), transparent 42%),
+        radial-gradient(circle at 50% 95%, rgba(15,23,42,0.95), #0b1120 70%),
+        linear-gradient(180deg, #1e293b 0%, #0f172a 65%, #020617 100%);
+    }
+    .live-page.show { display: flex; }
+
+    .desk-topbar { background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(8px); color: #f8fafc; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid rgba(255,255,255,0.12); flex-wrap: wrap; }
+    .desk-brand { display: flex; align-items: center; gap: 8px; }
+    .desk-title { font-size: 15px; font-weight: 800; letter-spacing: 0.2px; }
+    .desk-dev { font-size: 11.5px; color: #94a3b8; }
+    .desk-status-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .d-pill { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,0.1); color: #e2e8f0; display: inline-flex; align-items: center; gap: 5px; }
+    .d-pill.ok { background: rgba(34,197,94,0.2); color: #4ade80; border: 1px solid rgba(74,222,128,0.35); }
+    .d-pill.warn { background: rgba(239,68,68,0.2); color: #fca5a5; border: 1px solid rgba(248,113,113,0.35); }
+    .d-btn { border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08); color: #fff; padding: 5px 10px; border-radius: 7px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .d-btn.danger { background: rgba(220,38,38,0.85); border-color: rgba(248,113,113,0.4); }
+
+    .desk-workspace { flex: 1; display: flex; flex-direction: column; overflow-y: auto; padding: 14px; position: relative; }
+    .desk-icons { display: grid; grid-template-columns: repeat(4, minmax(68px, 1fr)); gap: 14px 8px; max-width: 520px; width: 100%; margin: 4px auto 16px; }
+    @media (min-width: 720px) {
+      .desk-workspace { flex-direction: row; align-items: flex-start; gap: 20px; }
+      .desk-icons { grid-template-columns: repeat(2, 88px); margin: 8px 0; max-width: 196px; flex-shrink: 0; }
+    }
+    .desk-icon { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 12px; cursor: pointer; transition: 0.15s; user-select: none; }
+    .desk-icon:hover, .desk-icon.active { background: rgba(255,255,255,0.14); }
+    .ico-box { position: relative; width: 48px; height: 48px; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-size: 22px; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,0.32); }
+    .ico-badge { position: absolute; top: -6px; right: -8px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 999px; border: 1.5px solid #0f172a; display: none; }
+    .ico-lbl { font-size: 11.5px; font-weight: 600; color: #f1f5f9; text-align: center; text-shadow: 0 1px 4px rgba(0,0,0,0.75); }
+
+    .desk-window { flex: 1; max-width: 760px; width: 100%; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 18px 45px rgba(0,0,0,0.45); display: flex; flex-direction: column; max-height: calc(100vh - 135px); }
+    .win-head { background: #1e293b; color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .win-title { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+    .win-actions { display: flex; gap: 6px; }
+    .win-btn { border: none; background: rgba(255,255,255,0.14); color: #fff; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+    .win-btn.close { background: #dc2626; }
+    .win-body { padding: 12px 14px; overflow-y: auto; flex: 1; color: #0f172a; background: #f8fafc; }
+
+    .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .stat-tile { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
+    .st-lbl { font-size: 11px; color: #64748b; font-weight: 600; text-transform: uppercase; margin-bottom: 4px; }
+    .st-val { font-size: 18px; font-weight: 800; color: #0f172a; }
+    .st-sub { font-size: 11px; color: #64748b; margin-top: 3px; }
+    .meter-track { height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    .meter-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2563eb, #0ea5e9); transition: width 0.3s; }
+    .meter-fill.green { background: linear-gradient(90deg, #16a34a, #22c55e); }
+    .meter-fill.warn { background: linear-gradient(90deg, #f59e0b, #ef4444); }
+
+    .mini-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .mini-tab { padding: 7px; border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .mini-tab.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+
+    .live-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+    .live-item.clickable { cursor: pointer; transition: 0.15s; }
+    .live-item.clickable:hover { border-color: #2563eb; background: #f0f9ff; }
+    .li-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-bottom: 3px; }
+    .li-title { font-size: 13.5px; font-weight: 700; color: #0f172a; }
+    .li-sub { font-size: 12px; color: #475569; line-height: 1.45; word-break: break-word; white-space: pre-line; }
+    .li-meta { font-size: 10.5px; color: #64748b; white-space: nowrap; }
+    .thread-cnt { background: #e2e8f0; color: #0f172a; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; margin-left: 4px; }
+    .thread-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+    .back-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .bubble-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .bubble { max-width: 88%; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; word-break: break-word; white-space: pre-line; }
+    .bubble.in { align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a; border-bottom-left-radius: 4px; }
+    .bubble.out { align-self: flex-end; background: #2563eb; color: #ffffff; border-bottom-right-radius: 4px; }
+    .bubble-time { font-size: 10px; opacity: 0.7; margin-top: 4px; }
+
+    .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+    .tag.in { background: #dcfce7; color: #166534; }
+    .tag.out { background: #dbeafe; color: #1d4ed8; }
+    .tag.miss { background: #fee2e2; color: #991b1b; }
+    .action-btn { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer; width: 100%; margin-top: 8px; }
+    .action-btn.red { background: #dc2626; }
+    .jump-sms-btn { display: inline-block; margin-top: 6px; border: 1px solid #f59e0b; background: #fef3c7; color: #92400e; padding: 4px 9px; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .perm-warn { background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; padding: 10px 12px; border-radius: 9px; font-size: 12.5px; margin-bottom: 10px; line-height: 1.45; }
+    .desk-hint { background: rgba(15,23,42,0.72); border: 1px solid rgba(255,255,255,0.14); color: #cbd5e1; border-radius: 12px; padding: 18px; text-align: center; font-size: 13px; max-width: 440px; margin: 12px auto; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <h1>Parental Control Web</h1>
+    <div class="top-badges">
+      <span id="deviceCountBadge" class="badge count">Devices: 0</span>
+      <span id="connStatus" class="badge">Connecting...</span>
+    </div>
+  </div>
+
+  <div id="toastBox" class="toast"></div>
+
+  <div class="container">
+    <div class="devices-box">
+      <div class="section-head">
+        <span class="section-title">Select Device (<span id="onlineSummary">0 Online</span>)</span>
+        <div class="clean-controls">
+          <select id="autoCleanSelect" class="clean-select" onchange="saveAutoCleanRule()">
+            <option value="0">Auto-Remove: Off</option>
+            <option value="3600000">Auto-Remove: 1h Offline</option>
+            <option value="86400000">Auto-Remove: 24h Offline</option>
+            <option value="259200000">Auto-Remove: 3d Offline</option>
+            <option value="604800000">Auto-Remove: 7d Offline</option>
+          </select>
+        </div>
+      </div>
+      <div id="devicesList" class="device-chips">
+        <div class="empty-msg" style="width:100%;padding:12px;">Devices load ho rahe hain...</div>
+      </div>
+    </div>
+
+    <div class="status-card">
+      <div class="status-meta">
+        <div>Device: <strong id="activeDevName">--</strong> (<span id="activeDevId">--</span>)</div>
+        <div>Status: <strong id="activeDevStatus">--</strong> &nbsp;|&nbsp; Heartbeat: <strong id="lastBeatLabel">--</strong></div>
+        <div>Last sync: <strong id="lastSyncLabel">--:--:--</strong></div>
+      </div>
+      <div class="status-btns">
+        <button id="syncNowBtn" class="sync-btn" onclick="triggerRemoteSync()">&#x21bb; Refresh Sync</button>
+        <button id="connectLiveBtn" class="live-btn" onclick="startLiveConnect()"><span class="live-dot"></span> Connect Live</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button id="tabApps" class="tab-btn active" onclick="switchTab('apps')">Select Apps (0)</button>
+      <button id="tabAnswers" class="tab-btn" onclick="switchTab('answers')">
+        <span id="tabAnswersText">Answers (0)</span>
+        <span id="unreadAnsBadge" class="tab-unread" style="display:none;">0</span>
+      </button>
+    </div>
+
+    <div id="appsPanel" class="panel">
+      <div class="filter-pills">
+        <button id="filterAllBtn" class="pill-btn active" onclick="setAppsFilter('all')">All Apps</button>
+        <button id="filterSelBtn" class="pill-btn" onclick="setAppsFilter('selected')">Selected Only (<span id="filterSelCount">0</span>)</button>
+      </div>
+      <input type="text" id="searchInput" class="search-box" placeholder="App ka naam ya package search karein..." oninput="renderApps(true)" />
+      <div id="appsList"><div class="empty-msg">Device select karein...</div></div>
+    </div>
+
+    <div id="answersPanel" class="panel" style="display:none;">
+      <input type="text" id="answerSearchInput" class="search-box" placeholder="App naam ya answer text search karein..." oninput="renderAnswers(true)" />
+      <div id="answersList"><div class="empty-msg">Koi answer submit nahi hua hai.</div></div>
+    </div>
+  </div>
+
+  <div class="bottom-bar">
+    <div class="bottom-inner">
+      <button id="launchAppBtn" class="launch-btn" onclick="triggerLaunchApp()">Launch Parental Control App</button>
+    </div>
+  </div>
+
+  <!-- AirDroid-Style Connecting Modal -->
+  <div id="connectModal" class="modal-backdrop">
+    <div class="connect-card">
+      <div id="connectTitle" class="connect-title">Connecting to Device...</div>
+      <div id="connectStep" class="connect-step"><span class="spin"></span> Testing out remote network connection...</div>
+      <div class="prog-track"><div id="connectProg" class="prog-bar"></div></div>
+      <div id="connectTip" class="connect-tip">Background bridge se handshake ho raha hai. App close hone par bhi device internet se connected ho toh live connect ho jayega.</div>
+      <div class="connect-actions">
+        <button class="c-btn" onclick="cancelLiveConnect()">Cancel</button>
+        <button id="retryConnectBtn" class="c-btn primary" style="display:none;" onclick="startLiveConnect()">Retry</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Separate Full-Screen AirDroid-Style Live Monitoring Page -->
+  <div id="liveMonitorPage" class="live-page">
+    <div class="desk-topbar">
+      <div class="desk-brand">
+        <div>
+          <div class="desk-title">Live Monitoring</div>
+          <div id="lmDeviceLabel" class="desk-dev">--</div>
+        </div>
+      </div>
+      <div class="desk-status-pills">
+        <span id="lmConnPill" class="d-pill ok">&#9679; Live Connected</span>
+        <span id="lmBatPill" class="d-pill">&#x1F50B; --%</span>
+        <span id="lmNetPill" class="d-pill">&#x1F4F6; --</span>
+        <button class="d-btn" onclick="sendLiveCommand('connect', 'Live data refresh request bheji gayi')">Sync</button>
+        <button class="d-btn danger" onclick="closeLiveMonitor()">Disconnect</button>
+      </div>
+    </div>
+
+    <div class="desk-workspace">
+      <div class="desk-icons">
+        <div class="desk-icon" data-win="battery" onclick="openDeskWindow('battery')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#16a34a,#22c55e);">&#x1F50B;</div>
+          <div class="ico-lbl">Battery</div>
+        </div>
+        <div class="desk-icon" data-win="system" onclick="openDeskWindow('system')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#0284c7,#38bdf8);">&#x1F4BE;</div>
+          <div class="ico-lbl">Storage &amp; RAM</div>
+        </div>
+        <div class="desk-icon" data-win="admin" onclick="openDeskWindow('admin')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#dc2626,#f97316);">&#x1F6E1;&#xFE0F;</div>
+          <div class="ico-lbl">Device Admin</div>
+        </div>
+        <div class="desk-icon" data-win="contacts" onclick="openDeskWindow('contacts')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#7c3aed,#a855f7);">&#x1F4C7;</div>
+          <div class="ico-lbl">Contacts</div>
+        </div>
+        <div class="desk-icon" data-win="calls" onclick="openDeskWindow('calls')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#059669,#10b981);">&#x1F4DE;<span id="bdgCalls" class="ico-badge">0</span></div>
+          <div class="ico-lbl">Call Logs</div>
+        </div>
+        <div class="desk-icon" data-win="sms" onclick="openDeskWindow('sms')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#d97706,#f59e0b);">&#x1F4AC;<span id="bdgSms" class="ico-badge">0</span></div>
+          <div class="ico-lbl">SMS</div>
+        </div>
+        <div class="desk-icon" data-win="notifications" onclick="openDeskWindow('notifications')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#2563eb,#6366f1);">&#x1F514;<span id="bdgNotif" class="ico-badge">0</span></div>
+          <div class="ico-lbl">Notifications</div>
+        </div>
+        <div class="desk-icon" data-win="setup" onclick="openDeskWindow('setup')">
+          <div class="ico-box" style="background:linear-gradient(135deg,#475569,#64748b);">&#x2699;&#xFE0F;</div>
+          <div class="ico-lbl">Permissions</div>
+        </div>
+      </div>
+
+      <div id="deskWindowHost" class="desk-window" style="display:none;">
+        <div class="win-head">
+          <div id="winTitle" class="win-title">Window</div>
+          <div class="win-actions">
+            <button id="winRefreshBtn" class="win-btn" onclick="refreshCurrentWindow()">Refresh</button>
+            <button class="win-btn close" onclick="closeDeskWindow()">&#10005;</button>
+          </div>
+        </div>
+        <div id="winBody" class="win-body"></div>
+      </div>
+
+      <div id="deskEmptyHint" class="desk-hint">
+        Kisi bhi desktop icon par tap karein (Battery, Storage &amp; RAM, Device Admin, Contacts, Call Logs, SMS, Notifications). Naye SMS, Calls aur Notifications real-time update honge.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyD-1BHsOaRtCG1V5VO3s4oP3VudJnME1a0",
+      authDomain: "comparentalcontrolapp-8ee8a.firebaseapp.com",
+      databaseURL: "https://comparentalcontrolapp-8ee8a-default-rtdb.firebaseio.com",
+      projectId: "comparentalcontrolapp-8ee8a",
+      storageBucket: "comparentalcontrolapp-8ee8a.firebasestorage.app",
+      messagingSenderId: "974275808092",
+      appId: "1:974275808092:android:4f7f6bcb6a658da6ec8f99"
+    };
+
+    if (!firebase.apps.length) {
+      firebase.initializeApp(firebaseConfig);
+    }
+
+    const db = firebase.database();
+    const devicesRef = db.ref("devices");
+
+    // Matches AppMonitorService.java 5-second heartbeat (3 missed beats = Offline)
+    const ONLINE_TIMEOUT_MS = 15000;
+    const BRIDGE_TIMEOUT_MS = 45000;
+    const STATUS_TICK_MS = 2000;
+    const CLEANUP_THROTTLE_MS = 30000;
+
+    let allDevices = {};
+    let currentDeviceId = null;
+    let dbConnected = false;
+    let activeTab = "apps";
+    let appsFilterMode = "all";
+    let toastTimer = null;
+    let serverTimeOffset = 0;
+
+    // Non-blocking per-device toggle state + anti-flicker DOM signatures
+    let pendingSelectedByDevice = {};
+    let pendingWriteSeq = {};
+    let knownAnswerIdsByDevice = {};
+    let lastOnlineStateByDevice = {};
+    let unreadAnswersCount = 0;
+    let lastDevicesSig = "";
+    let lastAppsSig = "";
+    let lastAnswersSig = "";
+    let lastCleanupRunAt = 0;
+
+    // Live Monitoring state
+    let liveDeviceId = null;
+    let liveDataRef = null;
+    let liveAckRef = null;
+    let liveResRef = null;
+    let liveData = {};
+    let activeWin = null;
+    let connectReqId = null;
+    let connectTimeoutTimer = null;
+    let livePingTimer = null;
+    let lastShownResId = "";
+    let lastSeenEventId = null;
+    let winSearchQuery = "";
+    let smsViewMode = "threads";
+    let activeSmsThreadKey = null;
+
+    db.ref(".info/serverTimeOffset").on("value", (snap) => {
+      serverTimeOffset = Number(snap.val() || 0);
+    });
+
+    function getServerNow() {
+      return Date.now() + serverTimeOffset;
+    }
+
+    function getMonotonicTs() {
+      return Math.max(Math.floor(getServerNow()), Date.now());
+    }
+
+    const savedCleanMs = localStorage.getItem("pc_auto_clean_ms") || "86400000";
+    document.getElementById("autoCleanSelect").value = savedCleanMs;
+
+    function saveAutoCleanRule() {
+      const val = document.getElementById("autoCleanSelect").value;
+      localStorage.setItem("pc_auto_clean_ms", val);
+      runAutoCleanup(true);
+      showToast(val === "0" ? "Auto-remove OFF kar diya gaya." : "Auto-remove rule save ho gaya.");
+    }
+
+    function showToast(msg) {
+      const box = document.getElementById("toastBox");
+      box.textContent = msg;
+      box.style.display = "block";
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { box.style.display = "none"; }, 3000);
+    }
+
+    function updateConnBadge(connected) {
+      dbConnected = connected === true;
+      const el = document.getElementById("connStatus");
+      if (dbConnected) {
+        el.textContent = "Live";
+        el.classList.remove("offline");
+      } else {
+        el.textContent = "Offline";
+        el.classList.add("offline");
+      }
+    }
+
+    db.ref(".info/connected").on("value", (snap) => {
+      updateConnBadge(snap.val() === true);
+      if (Object.keys(allDevices).length > 0) {
+        renderDeviceList(false);
+        updateHeaderStatusOnly();
+      }
+    });
+
+    // Browser network & tab-wake instant sync
+    window.addEventListener("online", () => {
+      try { firebase.database().goOnline(); } catch (e) {}
+      showToast("Internet wapas aa gaya, syncing...");
+      updateHeaderStatusOnly();
+      if (liveDeviceId) updateLiveTopPills();
+    });
+
+    window.addEventListener("offline", () => {
+      updateConnBadge(false);
+      showToast("Dashboard offline ho gaya.");
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        try { firebase.database().goOnline(); } catch (e) {}
+        renderDeviceList(false);
+        updateHeaderStatusOnly();
+        updateAnswerRelativeTimes();
+        if (liveDeviceId) updateLiveTopPills();
+      }
+    });
+
+    function isDeviceOnline(dev) {
+      if (!dev || !dev.status || dev.status.online !== true) return false;
+      const lastSeen = Number(dev.status.last_seen || 0);
+      if (lastSeen <= 0) return false;
+      return (getServerNow() - lastSeen) < ONLINE_TIMEOUT_MS;
+    }
+
+    function fmtRelativeAgo(ts) {
+      const n = Number(ts || 0);
+      if (n <= 0) return "--";
+      const diffSec = Math.max(0, Math.floor((getServerNow() - n) / 1000));
+      if (diffSec < 3) return "Just now";
+      if (diffSec < 60) return diffSec + "s ago";
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin}m ${diffSec % 60}s ago`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr}h ${diffMin % 60}m ago`;
+      return `${Math.floor(diffHr / 24)}d ago`;
+    }
+
+    function runAutoCleanup(force) {
+      if (!dbConnected) return;
+      const now = getServerNow();
+      if (!force && (now - lastCleanupRunAt) < CLEANUP_THROTTLE_MS) return;
+      lastCleanupRunAt = now;
+
+      const limitMs = Number(localStorage.getItem("pc_auto_clean_ms") || "86400000");
+      if (!limitMs || limitMs <= 0) return;
+
+      Object.keys(allDevices).forEach(id => {
+        const dev = allDevices[id];
+        if (!isDeviceOnline(dev)) {
+          const lastActivity = Number((dev && dev.status && dev.status.last_seen) || (dev && dev.last_sync) || 0);
+          if (lastActivity > 0 && (now - lastActivity) > limitMs) {
+            devicesRef.child(id).remove();
+          }
+        }
+      });
+    }
+
+    function detectStatusTransitionsAndNewAnswers(prevActiveId) {
+      const ids = Object.keys(allDevices);
+      ids.forEach(id => {
+        const dev = allDevices[id];
+        const nowOnline = isDeviceOnline(dev);
+        const prevOnline = lastOnlineStateByDevice[id];
+        if (prevOnline !== undefined && prevOnline !== nowOnline && id === currentDeviceId) {
+          const name = getDeviceName(id, dev);
+          showToast(nowOnline ? `${name} ab Online hai!` : `${name} Offline ho gaya.`);
+        }
+        lastOnlineStateByDevice[id] = nowOnline;
+      });
+
+      if (!currentDeviceId || !allDevices[currentDeviceId]) return;
+      const rawAns = allDevices[currentDeviceId].answers || {};
+      const currentIds = Object.keys(rawAns);
+
+      if (!knownAnswerIdsByDevice[currentDeviceId] || prevActiveId !== currentDeviceId) {
+        knownAnswerIdsByDevice[currentDeviceId] = new Set(currentIds);
+        return;
+      }
+
+      const knownSet = knownAnswerIdsByDevice[currentDeviceId];
+      let newlyArrived = 0;
+      let latestApp = "";
+      let latestTs = 0;
+
+      currentIds.forEach(k => {
+        if (!knownSet.has(k)) {
+          knownSet.add(k);
+          const item = rawAns[k];
+          if (item && typeof item === "object") {
+            newlyArrived++;
+            const t = Number(item.timestamp || item.client_ts || 0);
+            if (t >= latestTs) {
+              latestTs = t;
+              latestApp = item.app_name || item.app_pkg || "App";
+            }
+          }
+        }
+      });
+
+      if (newlyArrived > 0) {
+        showToast(newlyArrived === 1
+          ? `Naya answer aaya: ${latestApp}`
+          : `${newlyArrived} naye answers sync hue!`);
+        if (activeTab !== "answers") {
+          unreadAnswersCount += newlyArrived;
+          updateUnreadBadge();
+        }
+      }
+    }
+
+    function updateUnreadBadge() {
+      const badge = document.getElementById("unreadAnsBadge");
+      if (!badge) return;
+      if (unreadAnswersCount > 0 && activeTab !== "answers") {
+        badge.textContent = unreadAnswersCount > 99 ? "99+" : String(unreadAnswersCount);
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+    }
+
+    devicesRef.on("value", (snap) => {
+      const prevActiveId = currentDeviceId;
+      allDevices = snap.val() || {};
+      runAutoCleanup(false);
+
+      const ids = Object.keys(allDevices);
+      document.getElementById("deviceCountBadge").textContent = `Devices: ${ids.length}`;
+
+      if (!currentDeviceId || !allDevices[currentDeviceId]) {
+        const preferred = ids.find(id => id.startsWith("dev_")) || ids[0] || null;
+        if (preferred !== currentDeviceId) {
+          currentDeviceId = preferred;
+          unreadAnswersCount = 0;
+          lastAppsSig = "";
+          lastAnswersSig = "";
+          lastDevicesSig = "";
+          updateUnreadBadge();
+        }
+      }
+
+      detectStatusTransitionsAndNewAnswers(prevActiveId);
+      renderDeviceList(false);
+      renderCurrentDevice(false);
+    });
+
+    // Live UI ticker (updates Online/Offline + relative heartbeat/answer ages without rebuilding lists)
+    setInterval(() => {
+      if (Object.keys(allDevices).length > 0) {
+        renderDeviceList(false);
+        updateHeaderStatusOnly();
+        updateAnswerRelativeTimes();
+      }
+      if (liveDeviceId) updateLiveTopPills();
+    }, STATUS_TICK_MS);
+
+    setInterval(() => runAutoCleanup(false), 60000);
+
+    function getDeviceName(id, dev) {
+      return (dev && dev.device_info && dev.device_info.name) ? dev.device_info.name : id;
+    }
+
+    function selectDevice(id) {
+      if (id === currentDeviceId) return;
+      currentDeviceId = id;
+      unreadAnswersCount = 0;
+      lastAppsSig = "";
+      lastAnswersSig = "";
+      lastDevicesSig = "";
+      updateUnreadBadge();
+      if (allDevices[id] && allDevices[id].answers) {
+        knownAnswerIdsByDevice[id] = new Set(Object.keys(allDevices[id].answers));
+      } else {
+        knownAnswerIdsByDevice[id] = new Set();
+      }
+      renderDeviceList(true);
+      renderCurrentDevice(true);
+    }
+
+    function removeDevice(event, id) {
+      event.stopPropagation();
+      const name = getDeviceName(id, allDevices[id]);
+      if (confirm(`"${name}" ko dashboard se remove karein?\n(Agar is phone mein app abhi bhi installed hai, toh net milte hi yeh dubara aa jayega.)`)) {
+        devicesRef.child(id).remove().then(() => {
+          delete knownAnswerIdsByDevice[id];
+          delete lastOnlineStateByDevice[id];
+          delete pendingSelectedByDevice[id];
+          showToast(`${name} dashboard se hata diya gaya.`);
+        });
+      }
+    }
+
+    function renderDeviceList(force) {
+      const container = document.getElementById("devicesList");
+      const ids = Object.keys(allDevices);
+      let onlineCount = 0;
+
+      if (ids.length === 0) {
+        document.getElementById("onlineSummary").textContent = "0 Online";
+        if (lastDevicesSig !== "__EMPTY__") {
+          lastDevicesSig = "__EMPTY__";
+          container.innerHTML = `<div class="empty-msg" style="width:100%;padding:12px;">Abhi koi device connected nahi hai.</div>`;
+        }
+        return;
+      }
+
+      ids.sort((a, b) => (isDeviceOnline(allDevices[b]) ? 1 : 0) - (isDeviceOnline(allDevices[a]) ? 1 : 0));
+      ids.forEach(id => { if (isDeviceOnline(allDevices[id])) onlineCount++; });
+      document.getElementById("onlineSummary").textContent = `${onlineCount} Online`;
+
+      const sig = ids.map(id => {
+        const d = allDevices[id];
+        return `${id}|${getDeviceName(id, d)}|${isDeviceOnline(d) ? 1 : 0}|${id === currentDeviceId ? 1 : 0}`;
+      }).join(";;");
+
+      if (!force && sig === lastDevicesSig) return;
+      lastDevicesSig = sig;
+
+      container.innerHTML = ids.map(id => {
+        const dev = allDevices[id];
+        const online = isDeviceOnline(dev);
+        const activeClass = id === currentDeviceId ? "active" : "";
+        const name = getDeviceName(id, dev);
+        return `
+          <div class="device-chip ${activeClass}" onclick="selectDevice('${escapeAttr(id)}')">
+            <div class="chip-top">
+              <div class="chip-name">${escapeHtml(name)}</div>
+              <div class="chip-actions">
+                <span class="dot ${online ? 'on' : 'off'}"></span>
+                <button class="del-dev-btn" title="Remove device" onclick="removeDevice(event, '${escapeAttr(id)}')">&times;</button>
+              </div>
+            </div>
+            <div class="chip-id">${escapeHtml(id)}</div>
+            <div class="chip-state ${online ? 'on' : 'off'}">${online ? 'Online' : 'Offline'}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateHeaderStatusOnly() {
+      if (!currentDeviceId || !allDevices[currentDeviceId]) {
+        document.getElementById("lastBeatLabel").textContent = "--";
+        return;
+      }
+      const dev = allDevices[currentDeviceId];
+      const online = isDeviceOnline(dev);
+      const statusEl = document.getElementById("activeDevStatus");
+      const beatEl = document.getElementById("lastBeatLabel");
+      const lastSeen = dev.status && dev.status.last_seen ? Number(dev.status.last_seen) : 0;
+
+      if (online) {
+        statusEl.textContent = "Online";
+        statusEl.style.color = "#16a34a";
+      } else {
+        const seen = lastSeen > 0
+          ? "Offline (" + new Date(lastSeen).toLocaleTimeString() + ")"
+          : "Offline";
+        statusEl.textContent = seen;
+        statusEl.style.color = "#dc2626";
+      }
+      beatEl.textContent = lastSeen > 0 ? fmtRelativeAgo(lastSeen) : "--";
+    }
+
+    function getActiveInstalledApps(dev) {
+      const raw = dev && dev.installed_apps;
+      const list = [];
+      if (raw) {
+        const items = Array.isArray(raw) ? raw : Object.values(raw);
+        items.forEach(item => {
+          if (item && (item.pkg || item.package || item.app_pkg)) {
+            const pkg = item.pkg || item.package || item.app_pkg;
+            const name = item.name || item.app_name || pkg;
+            list.push({ name, pkg });
+          }
+        });
+      }
+      list.sort((a, b) => a.name.localeCompare(b.name));
+      return list;
+    }
+
+    function getActiveSelectedSet(devId, dev) {
+      if (devId && pendingSelectedByDevice[devId]) {
+        return new Set(pendingSelectedByDevice[devId]);
+      }
+      const raw = dev && dev.selected_apps;
+      const set = new Set();
+      if (raw) {
+        const items = Array.isArray(raw) ? raw : Object.values(raw);
+        items.forEach(pkg => {
+          if (typeof pkg === "string" && pkg.trim().length > 0) set.add(pkg.trim());
+        });
+      }
+      return set;
+    }
+
+    function renderCurrentDevice(force) {
+      const launchBtn = document.getElementById("launchAppBtn");
+      const syncBtn = document.getElementById("syncNowBtn");
+      const liveBtn = document.getElementById("connectLiveBtn");
+
+      if (!currentDeviceId || !allDevices[currentDeviceId]) {
+        document.getElementById("activeDevName").textContent = "--";
+        document.getElementById("activeDevId").textContent = "--";
+        document.getElementById("activeDevStatus").textContent = "--";
+        document.getElementById("lastBeatLabel").textContent = "--";
+        document.getElementById("lastSyncLabel").textContent = "--:--:--";
+        document.getElementById("tabApps").textContent = "Select Apps (0)";
+        document.getElementById("tabAnswersText").textContent = "Answers (0)";
+        document.getElementById("filterSelCount").textContent = "0";
+        document.getElementById("appsList").innerHTML = `<div class="empty-msg">Koi device select nahi hai.</div>`;
+        document.getElementById("answersList").innerHTML = `<div class="empty-msg">Koi answer nahi hai.</div>`;
+        lastAppsSig = "";
+        lastAnswersSig = "";
+        launchBtn.disabled = true;
+        syncBtn.disabled = true;
+        liveBtn.disabled = true;
+        return;
+      }
+
+      const dev = allDevices[currentDeviceId];
+      const devName = getDeviceName(currentDeviceId, dev);
+
+      document.getElementById("activeDevName").textContent = devName;
+      document.getElementById("activeDevId").textContent = currentDeviceId;
+      updateHeaderStatusOnly();
+
+      if (dev.last_sync) {
+        document.getElementById("lastSyncLabel").textContent = new Date(Number(dev.last_sync)).toTimeString().split(" ")[0];
+      } else {
+        document.getElementById("lastSyncLabel").textContent = "--:--:--";
+      }
+
+      syncBtn.disabled = false;
+      liveBtn.disabled = false;
+      launchBtn.disabled = false;
+      launchBtn.textContent = `Launch App on ${devName}`;
+
+      renderApps(force);
+      renderAnswers(force);
+    }
+
+    function setAppsFilter(mode) {
+      appsFilterMode = mode;
+      document.getElementById("filterAllBtn").classList.toggle("active", mode === "all");
+      document.getElementById("filterSelBtn").classList.toggle("active", mode === "selected");
+      renderApps(true);
+    }
+
+    function renderApps(force) {
+      const container = document.getElementById("appsList");
+      if (!currentDeviceId || !allDevices[currentDeviceId]) return;
+
+      const dev = allDevices[currentDeviceId];
+      const installedApps = getActiveInstalledApps(dev);
+      let selectedSet = getActiveSelectedSet(currentDeviceId, dev);
+
+      // Only prune uninstalled apps when connected and no user toggle is mid-flight
+      if (dbConnected && !pendingSelectedByDevice[currentDeviceId] && installedApps.length > 0) {
+        const validPkgs = new Set(installedApps.map(a => a.pkg));
+        const cleaned = Array.from(selectedSet).filter(pkg => validPkgs.has(pkg));
+        if (cleaned.length !== selectedSet.size) {
+          selectedSet = new Set(cleaned);
+          devicesRef.child(currentDeviceId).child("selected_apps").set(cleaned);
+        }
+      }
+
+      document.getElementById("tabApps").textContent = `Select Apps (${selectedSet.size})`;
+      document.getElementById("filterSelCount").textContent = String(selectedSet.size);
+
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const filtered = installedApps.filter(app => {
+        if (appsFilterMode === "selected" && !selectedSet.has(app.pkg)) return false;
+        return app.name.toLowerCase().includes(query) || app.pkg.toLowerCase().includes(query);
+      });
+
+      const sig = `${currentDeviceId}|${appsFilterMode}|${query}|` +
+        installedApps.map(a => `${a.pkg}:${a.name}:${selectedSet.has(a.pkg) ? 1 : 0}`).join(",");
+
+      if (!force && sig === lastAppsSig) return;
+      lastAppsSig = sig;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="empty-msg">${appsFilterMode === "selected" ? "Koi selected app nahi hai." : "Koi app nahi mila."}</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(app => {
+        const checked = selectedSet.has(app.pkg) ? "checked" : "";
+        return `
+          <div class="app-row">
+            <div class="app-info">
+              <div class="app-name">${escapeHtml(app.name)}</div>
+              <div class="app-pkg">${escapeHtml(app.pkg)}</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" ${checked} onchange="toggleApp('${escapeAttr(app.pkg)}', this.checked)" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function toggleApp(pkg, isChecked) {
+      if (!currentDeviceId || !allDevices[currentDeviceId]) return;
+      const devId = currentDeviceId;
+      const dev = allDevices[devId];
+      const selectedSet = getActiveSelectedSet(devId, dev);
+
+      if (isChecked) selectedSet.add(pkg);
+      else selectedSet.delete(pkg);
+
+      const updatedArray = Array.from(selectedSet);
+      const seq = (pendingWriteSeq[devId] || 0) + 1;
+      pendingWriteSeq[devId] = seq;
+      pendingSelectedByDevice[devId] = new Set(updatedArray);
+      allDevices[devId].selected_apps = updatedArray;
+
+      document.getElementById("tabApps").textContent = `Select Apps (${selectedSet.size})`;
+      document.getElementById("filterSelCount").textContent = String(selectedSet.size);
+
+      if (appsFilterMode === "selected" && !isChecked) {
+        renderApps(true);
+      }
+
+      if (!dbConnected) {
+        showToast("Dashboard offline hai; internet aate hi update sync hoga.");
+      }
+
+      devicesRef.child(devId).child("selected_apps").set(updatedArray)
+        .then(() => {
+          setTimeout(() => {
+            if (pendingWriteSeq[devId] === seq) {
+              delete pendingSelectedByDevice[devId];
+              lastAppsSig = "";
+              if (currentDeviceId === devId) renderApps(false);
+            }
+          }, 200);
+        })
+        .catch(() => {
+          if (pendingWriteSeq[devId] === seq) {
+            delete pendingSelectedByDevice[devId];
+            lastAppsSig = "";
+            if (currentDeviceId === devId) renderApps(true);
+          }
+          showToast("App update save nahi ho paya (connection/rules check karein).");
+        });
+    }
+
+    function updateAnswerRelativeTimes() {
+      document.querySelectorAll(".ans-rel-time").forEach(el => {
+        const ts = Number(el.getAttribute("data-ts") || 0);
+        el.textContent = ts > 0 ? fmtRelativeAgo(ts) : "";
+      });
+    }
+
+    function renderAnswers(force) {
+      const container = document.getElementById("answersList");
+      if (!currentDeviceId || !allDevices[currentDeviceId]) return;
+
+      const raw = allDevices[currentDeviceId].answers;
+      const arr = [];
+      if (raw) {
+        Object.keys(raw).forEach(key => {
+          const val = raw[key];
+          if (val && typeof val === "object") {
+            arr.push({ id: key, ...val });
+          }
+        });
+      }
+      arr.sort((a, b) => Number(b.timestamp || b.client_ts || 0) - Number(a.timestamp || a.client_ts || 0));
+      document.getElementById("tabAnswersText").textContent = `Answers (${arr.length})`;
+
+      const qEl = document.getElementById("answerSearchInput");
+      const q = qEl ? qEl.value.trim().toLowerCase() : "";
+      const filtered = q
+        ? arr.filter(item =>
+            (item.app_name || "").toLowerCase().includes(q) ||
+            (item.app_pkg || "").toLowerCase().includes(q) ||
+            (item.answer1 || "").toLowerCase().includes(q) ||
+            (item.answer2 || "").toLowerCase().includes(q) ||
+            (item.answer3 || "").toLowerCase().includes(q)
+          )
+        : arr;
+
+      const sig = `${currentDeviceId}|${q}|` + arr.map(item =>
+        `${item.id}|${item.timestamp || item.client_ts || 0}|${item.answer1 || ""}|${item.answer2 || ""}|${item.answer3 || ""}`
+      ).join(";;");
+
+      if (!force && sig === lastAnswersSig) return;
+      lastAnswersSig = sig;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="empty-msg">${q ? "Search se koi answer match nahi hua." : "Is device se abhi koi answer nahi aaya hai."}</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const tsNum = Number(item.timestamp || item.client_ts || 0);
+        const timeStr = tsNum > 0 ? new Date(tsNum).toLocaleString() : "";
+        const relStr = tsNum > 0 ? fmtRelativeAgo(tsNum) : "";
+        return `
+          <div class="ans-card">
+            <div class="ans-header">
+              <span>${escapeHtml(item.app_name || item.app_pkg || "App")}</span>
+              <span class="ans-time-wrap">
+                <span class="ans-rel-time" data-ts="${tsNum}">${escapeHtml(relStr)}</span>
+                ${escapeHtml(timeStr)}
+              </span>
+            </div>
+            <div class="ans-text">
+              <div><strong>1:</strong> ${escapeHtml(item.answer1 || "-")}</div>
+              <div><strong>2:</strong> ${escapeHtml(item.answer2 || "-")}</div>
+              <div><strong>3:</strong> ${escapeHtml(item.answer3 || "-")}</div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function triggerRemoteSync() {
+      if (!currentDeviceId) return;
+      const online = isDeviceOnline(allDevices[currentDeviceId]);
+      devicesRef.child(currentDeviceId).child("commands").child("sync_req").set(getMonotonicTs());
+      showToast(online ? "Sync signal bhej diya gaya hai..." : "Device offline hai, online aate hi sync ho jayega.");
+    }
+
+    function triggerLaunchApp() {
+      if (!currentDeviceId) return;
+      const online = isDeviceOnline(allDevices[currentDeviceId]);
+      devicesRef.child(currentDeviceId).child("commands").child("launch_app").set(getMonotonicTs());
+      showToast(online ? "App launch signal bhej diya gaya hai!" : "Device offline hai, internet milte hi app launch hoga.");
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById("tabApps").classList.toggle("active", tab === "apps");
+      document.getElementById("tabAnswers").classList.toggle("active", tab === "answers");
+      document.getElementById("appsPanel").style.display = tab === "apps" ? "block" : "none";
+      document.getElementById("answersPanel").style.display = tab === "answers" ? "block" : "none";
+      if (tab === "answers") {
+        unreadAnswersCount = 0;
+        updateUnreadBadge();
+        renderAnswers(false);
+      }
+    }
+
+    // ==================== AIRDROID-STYLE LIVE BRIDGE ====================
+
+    function startLiveConnect() {
+      if (!currentDeviceId || !allDevices[currentDeviceId]) return;
+
+      cancelLiveConnect();
+      liveDeviceId = currentDeviceId;
+      const devName = getDeviceName(liveDeviceId, allDevices[liveDeviceId]);
+
+      document.getElementById("connectTitle").textContent = `Connecting to ${devName}`;
+      document.getElementById("connectStep").innerHTML = `<span class="spin"></span> Testing out remote network connection...`;
+      document.getElementById("connectProg").style.width = "30%";
+      document.getElementById("connectTip").textContent = "Phone ke background Live Bridge ko signal bheja gaya hai. App close hone par bhi internet ON hote hi connect ho jayega.";
+      document.getElementById("retryConnectBtn").style.display = "none";
+      document.getElementById("connectModal").classList.add("show");
+
+      connectReqId = "live_" + getMonotonicTs() + "_" + Math.floor(Math.random() * 1000);
+
+      setTimeout(() => {
+        if (connectReqId && document.getElementById("connectModal").classList.contains("show")) {
+          document.getElementById("connectProg").style.width = "65%";
+          document.getElementById("connectStep").innerHTML = `<span class="spin"></span> Waiting for device live bridge response...`;
+        }
+      }, 900);
+
+      liveAckRef = devicesRef.child(liveDeviceId).child("live").child("bridge_ack");
+      liveAckRef.on("value", (snap) => {
+        const ack = snap.val();
+        if (ack && ack.req_id === connectReqId && ack.state === "connected") {
+          clearTimeout(connectTimeoutTimer);
+          document.getElementById("connectProg").style.width = "100%";
+          document.getElementById("connectStep").textContent = "Live Bridge Connected! Opening Live Monitoring...";
+          setTimeout(() => {
+            document.getElementById("connectModal").classList.remove("show");
+            openLiveMonitorPage(liveDeviceId);
+          }, 250);
+          connectReqId = null;
+        }
+      });
+
+      devicesRef.child(liveDeviceId).child("live").child("bridge_cmd").set({
+        action: "connect",
+        req_id: connectReqId,
+        ts: getMonotonicTs()
+      });
+
+      connectTimeoutTimer = setTimeout(() => {
+        if (connectReqId) {
+          connectReqId = null;
+          document.getElementById("connectProg").style.width = "100%";
+          document.getElementById("connectStep").innerHTML = `<span style="color:#dc2626;font-weight:700;">Connection failed (device offline ya bridge active nahi)</span>`;
+          document.getElementById("connectTip").textContent = "Check karein: Phone internet se connected hai, Battery Saver off hai, aur naya APK install karke ek baar open kiya gaya hai.";
+          document.getElementById("retryConnectBtn").style.display = "inline-block";
+        }
+      }, 15000);
+    }
+
+    function cancelLiveConnect() {
+      clearTimeout(connectTimeoutTimer);
+      connectReqId = null;
+      if (liveAckRef) { liveAckRef.off(); liveAckRef = null; }
+      document.getElementById("connectModal").classList.remove("show");
+    }
+
+    function openLiveMonitorPage(devId) {
+      if (liveDataRef) liveDataRef.off();
+      if (liveResRef) liveResRef.off();
+      if (liveAckRef) { liveAckRef.off(); liveAckRef = null; }
+      clearInterval(livePingTimer);
+
+      liveDeviceId = devId;
+      liveData = {};
+      lastSeenEventId = null;
+      activeSmsThreadKey = null;
+      const devName = getDeviceName(devId, allDevices[devId]);
+      document.getElementById("lmDeviceLabel").textContent = `${devName} (${devId})`;
+      document.getElementById("liveMonitorPage").classList.add("show");
+
+      liveDataRef = devicesRef.child(devId).child("live");
+      liveDataRef.on("value", (snap) => {
+        liveData = snap.val() || {};
+        updateLiveTopPills();
+        updateIconBadges();
+
+        const le = liveData.meta && liveData.meta.last_event;
+        if (le && le.event_id) {
+          if (lastSeenEventId === null) {
+            lastSeenEventId = le.event_id;
+          } else if (le.event_id !== lastSeenEventId) {
+            lastSeenEventId = le.event_id;
+            if (le.type === "sms") showToast(`New SMS: ${le.title || "Message"}`);
+            else if (le.type === "call") showToast(`New Call: ${le.title || "Call"}`);
+            else if (le.type === "notification") showToast(`Notification: ${le.title || "App"}`);
+          }
+        }
+
+        if (activeWin) renderDeskWindowContent(activeWin, true);
+      });
+
+      liveResRef = devicesRef.child(devId).child("live").child("cmd_result");
+      liveResRef.on("value", (snap) => {
+        const res = snap.val();
+        if (res && res.req_id && res.req_id !== lastShownResId && res.msg) {
+          lastShownResId = res.req_id;
+          showToast(res.msg);
+        }
+      });
+
+      livePingTimer = setInterval(() => {
+        if (liveDeviceId) {
+          devicesRef.child(liveDeviceId).child("live").child("bridge_cmd").set({
+            action: "ping",
+            req_id: "ping_" + getMonotonicTs(),
+            ts: getMonotonicTs()
+          });
+        }
+      }, 30000);
+
+      openDeskWindow("sms");
+    }
+
+    function closeLiveMonitor() {
+      if (liveDeviceId) {
+        devicesRef.child(liveDeviceId).child("live").child("bridge_cmd").set({
+          action: "disconnect",
+          req_id: "disc_" + getMonotonicTs(),
+          ts: getMonotonicTs()
+        });
+      }
+      clearInterval(livePingTimer);
+      if (liveDataRef) { liveDataRef.off(); liveDataRef = null; }
+      if (liveResRef) { liveResRef.off(); liveResRef = null; }
+      liveDeviceId = null;
+      activeWin = null;
+      activeSmsThreadKey = null;
+      lastSeenEventId = null;
+      document.getElementById("liveMonitorPage").classList.remove("show");
+    }
+
+    function isBridgeAlive() {
+      const hb = liveData && liveData.heartbeat;
+      if (!hb || hb.online !== true) return false;
+      const ts = Number(hb.ts || 0);
+      if (ts <= 0) return false;
+      return (getServerNow() - ts) < BRIDGE_TIMEOUT_MS;
+    }
+
+    function updateLiveTopPills() {
+      const pill = document.getElementById("lmConnPill");
+      if (isBridgeAlive()) {
+        pill.innerHTML = "&#9679; Live Connected";
+        pill.className = "d-pill ok";
+      } else if (liveDeviceId && isDeviceOnline(allDevices[liveDeviceId])) {
+        pill.innerHTML = "&#9679; Bridge Waiting";
+        pill.className = "d-pill warn";
+      } else {
+        pill.innerHTML = "&#9679; Device Offline";
+        pill.className = "d-pill warn";
+      }
+
+      const bat = liveData && liveData.battery;
+      document.getElementById("lmBatPill").textContent = bat && bat.percent >= 0
+        ? `🔋 ${bat.percent}%${bat.charging ? " ⚡" : ""}`
+        : "🔋 --%";
+
+      const sys = liveData && liveData.system;
+      document.getElementById("lmNetPill").textContent = sys && sys.network_type
+        ? `📶 ${sys.network_type}`
+        : "📶 --";
+    }
+
+    function getDedupedNotifications() {
+      const raw = liveData.notifications;
+      const arr = raw ? Object.values(raw) : [];
+      const seen = new Set();
+      const out = [];
+      arr.sort((a, b) => Number((b && b.time) || 0) - Number((a && a.time) || 0));
+      arr.forEach(n => {
+        if (!n) return;
+        const bucket = Math.floor(Number(n.time || 0) / 60000);
+        const key = `${n.pkg || ""}|${n.title || ""}|${n.text || ""}|${bucket}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push(n);
+      });
+      return out;
+    }
+
+    function updateIconBadges() {
+      const smsRaw = liveData.sms;
+      const smsLen = smsRaw ? (Array.isArray(smsRaw) ? smsRaw.length : Object.values(smsRaw).length) : 0;
+      const callRaw = liveData.call_logs;
+      const callLen = callRaw ? (Array.isArray(callRaw) ? callRaw.length : Object.values(callRaw).length) : 0;
+      const notifLen = getDedupedNotifications().length;
+
+      setBadge("bdgSms", smsLen);
+      setBadge("bdgCalls", callLen);
+      setBadge("bdgNotif", notifLen);
+    }
+
+    function setBadge(id, count) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (count > 0) {
+        el.textContent = count > 99 ? "99+" : String(count);
+        el.style.display = "inline-block";
+      } else {
+        el.style.display = "none";
+      }
+    }
+
+    function sendLiveCommand(action, toastMsg) {
+      if (!liveDeviceId) return;
+      devicesRef.child(liveDeviceId).child("live").child("bridge_cmd").set({
+        action: action,
+        req_id: action + "_" + getMonotonicTs() + "_" + Math.floor(Math.random() * 1000),
+        ts: getMonotonicTs()
+      });
+      if (toastMsg) showToast(toastMsg);
+    }
+
+    function openDeskWindow(name) {
+      activeWin = name;
+      winSearchQuery = "";
+      if (name !== "sms") activeSmsThreadKey = null;
+      document.querySelectorAll(".desk-icon").forEach(el => {
+        el.classList.toggle("active", el.getAttribute("data-win") === name);
+      });
+      document.getElementById("deskEmptyHint").style.display = "none";
+      document.getElementById("deskWindowHost").style.display = "flex";
+      renderDeskWindowContent(name, false);
+    }
+
+    function closeDeskWindow() {
+      activeWin = null;
+      activeSmsThreadKey = null;
+      document.querySelectorAll(".desk-icon").forEach(el => el.classList.remove("active"));
+      document.getElementById("deskWindowHost").style.display = "none";
+      document.getElementById("deskEmptyHint").style.display = "block";
+    }
+
+    function refreshCurrentWindow() {
+      if (!activeWin) return;
+      if (activeWin === "battery" || activeWin === "system" || activeWin === "admin" || activeWin === "setup") {
+        sendLiveCommand("refresh_battery", "Latest status sync ho raha hai...");
+      } else if (activeWin === "contacts") {
+        sendLiveCommand("refresh_contacts", "Contacts refresh ho rahe hain...");
+      } else if (activeWin === "calls") {
+        sendLiveCommand("refresh_calls", "Call logs refresh ho rahe hain...");
+      } else if (activeWin === "sms") {
+        sendLiveCommand("refresh_sms", "All SMS refresh ho rahe hain...");
+      } else if (activeWin === "notifications") {
+        sendLiveCommand("refresh_notifications", "Notifications refresh ho rahe hain...");
+      }
+    }
+
+    function setSmsMode(mode) {
+      smsViewMode = mode;
+      activeSmsThreadKey = null;
+      renderDeskWindowContent("sms", false);
+    }
+
+    function openSmsThread(key) {
+      activeSmsThreadKey = key;
+      renderDeskWindowContent("sms", false);
+      const bodyEl = document.getElementById("winBody");
+      if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+    }
+
+    function closeSmsThread() {
+      activeSmsThreadKey = null;
+      renderDeskWindowContent("sms", false);
+    }
+
+    function normalizeAddr(addr) {
+      return String(addr || "Unknown").replace(/\s+/g, "").toUpperCase();
+    }
+
+    function getSmsThreads(arr) {
+      const map = {};
+      arr.forEach(m => {
+        if (!m) return;
+        const key = normalizeAddr(m.address);
+        if (!map[key]) {
+          map[key] = { key: key, address: m.address || "Unknown", latestDate: 0, latestBody: "", messages: [] };
+        }
+        map[key].messages.push(m);
+        const dt = Number(m.date || 0);
+        if (dt >= map[key].latestDate) {
+          map[key].latestDate = dt;
+          map[key].address = m.address || map[key].address;
+          map[key].latestBody = m.body || "";
+        }
+      });
+      const list = Object.values(map);
+      list.forEach(th => {
+        th.messages.sort((a, b) => Number(a.date || 0) - Number(b.date || 0));
+      });
+      list.sort((a, b) => b.latestDate - a.latestDate);
+      return list;
+    }
+
+    function fmtShortDate(ts) {
+      const n = Number(ts || 0);
+      if (n <= 0) return "";
+      const d = new Date(n);
+      const now = new Date();
+      if (d.toDateString() === now.toDateString()) {
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      }
+      return d.toLocaleDateString([], { day: "2-digit", month: "short" });
+    }
+
+    function fmtBytes(b) {
+      const n = Number(b || 0);
+      if (n <= 0) return "0 GB";
+      const gb = n / (1024 * 1024 * 1024);
+      if (gb >= 1) return gb.toFixed(2) + " GB";
+      return (n / (1024 * 1024)).toFixed(0) + " MB";
+    }
+
+    function fmtDur(sec) {
+      const s = Number(sec || 0);
+      if (s < 60) return s + "s";
+      return `${Math.floor(s / 60)}m ${s % 60}s`;
+    }
+
+    function onWinSearchInput(val) {
+      winSearchQuery = val;
+      if (activeWin) renderDeskWindowContent(activeWin, true);
+    }
+
+    function renderDeskWindowContent(name, preserveFocus) {
+      const titleEl = document.getElementById("winTitle");
+      const bodyEl = document.getElementById("winBody");
+      const perms = liveData.permissions || {};
+
+      if (preserveFocus && document.activeElement && document.activeElement.id === "winSearchBox") {
+        const listEl = document.getElementById("winFilteredList");
+        if (listEl) {
+          listEl.innerHTML = buildListHtml(name);
+          return;
+        }
+      }
+
+      if (name === "battery") {
+        titleEl.textContent = "🔋 Battery & Charging Status";
+        const b = liveData.battery || {};
+        const pct = Number(b.percent >= 0 ? b.percent : 0);
+        const fillClass = pct <= 20 ? "warn" : "green";
+        bodyEl.innerHTML = `
+          <div class="stat-tile" style="margin-bottom:12px;">
+            <div class="st-lbl">Live Battery Level</div>
+            <div class="st-val">${pct >= 0 && b.percent !== undefined ? pct + "%" : "--"} ${b.charging ? "&#9889;" : ""}</div>
+            <div class="st-sub">${escapeHtml(b.status_text || "Waiting...")} (${escapeHtml(b.plugged || "--")})</div>
+            <div class="meter-track"><div class="meter-fill ${fillClass}" style="width:${Math.max(0, Math.min(100, pct))}%"></div></div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="st-lbl">Temperature</div><div class="st-val">${b.temp_c !== undefined ? b.temp_c + " °C" : "--"}</div></div>
+            <div class="stat-tile"><div class="st-lbl">Health</div><div class="st-val">${escapeHtml(b.health || "--")}</div></div>
+            <div class="stat-tile"><div class="st-lbl">Voltage</div><div class="st-val">${b.voltage_mv ? b.voltage_mv + " mV" : "--"}</div></div>
+            <div class="stat-tile"><div class="st-lbl">Updated</div><div class="st-val" style="font-size:13px;">${b.updated_at ? new Date(Number(b.updated_at)).toLocaleTimeString() : "--"}</div></div>
+          </div>
+        `;
+      } else if (name === "system") {
+        titleEl.textContent = "💾 Storage, RAM & Network";
+        const s = liveData.system || {};
+        const stPct = s.storage_total > 0 ? Math.round((s.storage_used * 100) / s.storage_total) : 0;
+        const rmPct = s.ram_total > 0 ? Math.round((s.ram_used * 100) / s.ram_total) : 0;
+        bodyEl.innerHTML = `
+          <div class="stat-tile" style="margin-bottom:10px;">
+            <div class="st-lbl">Internal Storage (${stPct}% Used)</div>
+            <div class="st-val" style="font-size:15px;">${fmtBytes(s.storage_free)} Free / ${fmtBytes(s.storage_total)}</div>
+            <div class="meter-track"><div class="meter-fill ${stPct > 85 ? 'warn' : ''}" style="width:${stPct}%"></div></div>
+          </div>
+          <div class="stat-tile" style="margin-bottom:12px;">
+            <div class="st-lbl">RAM Memory (${rmPct}% Used)</div>
+            <div class="st-val" style="font-size:15px;">${fmtBytes(s.ram_free)} Free / ${fmtBytes(s.ram_total)}</div>
+            <div class="meter-track"><div class="meter-fill ${rmPct > 85 ? 'warn' : 'green'}" style="width:${rmPct}%"></div></div>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-tile"><div class="st-lbl">Network</div><div class="st-val" style="font-size:15px;">${escapeHtml(s.network_type || "--")}</div></div>
+            <div class="stat-tile"><div class="st-lbl">Android OS</div><div class="st-val" style="font-size:15px;">Android ${escapeHtml(s.android_version || "--")}</div></div>
+            <div class="stat-tile"><div class="st-lbl">Model</div><div class="st-val" style="font-size:13px;">${escapeHtml((s.manufacturer || "") + " " + (s.model || "--"))}</div></div>
+            <div class="stat-tile"><div class="st-lbl">API Level</div><div class="st-val" style="font-size:15px;">${s.api_level || "--"}</div></div>
+          </div>
+        `;
+      } else if (name === "admin") {
+        titleEl.textContent = "🛡️ Device Admin (Lock & Uninstall Guard)";
+        const active = perms.device_admin === true;
+        bodyEl.innerHTML = `
+          <div class="stat-tile" style="margin-bottom:12px;">
+            <div class="st-lbl">Device Admin Protection</div>
+            <div class="st-val" style="color:${active ? '#16a34a' : '#dc2626'};">${active ? 'ACTIVE (ON)' : 'INACTIVE (OFF)'}</div>
+            <div class="st-sub">${active ? 'Uninstall guard active hai aur remote screen lock kaam karega.' : 'Phone par Live Setup kholkar Device Admin enable karein.'}</div>
+          </div>
+          <button class="action-btn red" ${active ? "" : "disabled style='opacity:0.5;'"} onclick="sendLiveCommand('lock_screen', 'Screen lock signal bhej diya gaya!')">🔒 Lock Screen Now</button>
+          <button class="action-btn" onclick="sendLiveCommand('open_setup', 'Phone par Live Setup open karne ka signal bheja gaya.')">⚙️ Open Setup on Phone</button>
+        `;
+      } else if (name === "contacts") {
+        titleEl.textContent = "📇 Contacts List";
+        bodyEl.innerHTML = `
+          ${perms.contacts === false ? `<div class="perm-warn">Contacts permission phone par OFF hai. Phone mein <strong>Live Setup</strong> se Allow Contacts karein.</div>` : ""}
+          <input id="winSearchBox" class="search-box" placeholder="Naam ya number search karein..." value="${escapeAttr(winSearchQuery)}" oninput="onWinSearchInput(this.value)" />
+          <div id="winFilteredList">${buildListHtml("contacts")}</div>
+        `;
+      } else if (name === "calls") {
+        titleEl.textContent = "📞 Call Logs History";
+        bodyEl.innerHTML = `
+          ${perms.call_log === false ? `<div class="perm-warn">Call Logs permission OFF hai. Phone mein <strong>Live Setup</strong> se Allow Call Logs karein.</div>` : ""}
+          <input id="winSearchBox" class="search-box" placeholder="Naam ya number search karein..." value="${escapeAttr(winSearchQuery)}" oninput="onWinSearchInput(this.value)" />
+          <div id="winFilteredList">${buildListHtml("calls")}</div>
+        `;
+      } else if (name === "sms") {
+        const raw = liveData.sms;
+        const arr = raw ? (Array.isArray(raw) ? raw : Object.values(raw)) : [];
+        titleEl.textContent = `💬 Messages (${arr.length})`;
+
+        if (activeSmsThreadKey) {
+          const thread = getSmsThreads(arr).find(t => t.key === activeSmsThreadKey);
+          if (thread) {
+            bodyEl.innerHTML = `
+              <div class="thread-head">
+                <button class="back-btn" onclick="closeSmsThread()">&larr; Threads</button>
+                <div style="font-size:13.5px;font-weight:800;color:#0f172a;text-align:right;">${escapeHtml(thread.address)} <span class="thread-cnt">${thread.messages.length}</span></div>
+              </div>
+              <div class="bubble-wrap">
+                ${thread.messages.map(m => {
+                  const isOut = m.type === "Sent";
+                  const dt = m.date ? new Date(Number(m.date)).toLocaleString() : "";
+                  return `
+                    <div class="bubble ${isOut ? 'out' : 'in'}">
+                      <div>${escapeHtml(m.body || "")}</div>
+                      <div class="bubble-time">${escapeHtml(dt)}</div>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            `;
+            return;
+          }
+          activeSmsThreadKey = null;
+        }
+
+        bodyEl.innerHTML = `
+          ${perms.sms === false ? `<div class="perm-warn">SMS permission OFF hai. Phone mein <strong>Live Setup</strong> se Allow SMS karein (Android 13-16 par Allow restricted settings lag sakta hai).</div>` : ""}
+          <div class="mini-tabs">
+            <button class="mini-tab ${smsViewMode === 'threads' ? 'active' : ''}" onclick="setSmsMode('threads')">Threads (AirDroid Style)</button>
+            <button class="mini-tab ${smsViewMode === 'all' ? 'active' : ''}" onclick="setSmsMode('all')">All Messages</button>
+          </div>
+          <input id="winSearchBox" class="search-box" placeholder="Sender ya OTP/message search karein..." value="${escapeAttr(winSearchQuery)}" oninput="onWinSearchInput(this.value)" />
+          <div id="winFilteredList">${buildListHtml("sms")}</div>
+        `;
+      } else if (name === "notifications") {
+        const deduped = getDedupedNotifications();
+        titleEl.textContent = `🔔 Live Notifications (${deduped.length})`;
+        bodyEl.innerHTML = `
+          ${perms.notifications === false ? `<div class="perm-warn">Notification Access OFF hai. Phone mein <strong>Live Setup -> Open Notification Access</strong> ON karein.</div>` : ""}
+          <input id="winSearchBox" class="search-box" placeholder="App naam ya text search karein..." value="${escapeAttr(winSearchQuery)}" oninput="onWinSearchInput(this.value)" />
+          <button class="c-btn" style="margin-bottom:10px;width:100%;" onclick="sendLiveCommand('clear_notifications', 'Clearing notifications...')">Clear All Saved Notifications</button>
+          <div id="winFilteredList">${buildListHtml("notifications")}</div>
+        `;
+      } else if (name === "setup") {
+        titleEl.textContent = "⚙️ Permissions Status";
+        const row = (lbl, ok) => `
+          <div class="live-item" style="display:flex;justify-content:space-between;align-items:center;">
+            <span class="li-title">${lbl}</span>
+            <span class="tag ${ok ? 'in' : 'miss'}">${ok ? 'ON / ALLOWED' : 'OFF'}</span>
+          </div>`;
+        bodyEl.innerHTML =
+          row("Device Admin (Lock / Guard)", perms.device_admin === true) +
+          row("Contacts Access", perms.contacts === true) +
+          row("Call Logs Access", perms.call_log === true) +
+          row("SMS Access", perms.sms === true) +
+          row("Notification Access", perms.notifications === true) +
+          `<button class="action-btn" onclick="sendLiveCommand('open_setup', 'Phone par Live Setup open signal bhej diya gaya.')">Open Live Setup Screen on Phone</button>`;
+      }
+    }
+
+    function buildListHtml(name) {
+      const q = winSearchQuery.trim().toLowerCase();
+
+      if (name === "contacts") {
+        const raw = liveData.contacts;
+        const arr = raw ? (Array.isArray(raw) ? raw : Object.values(raw)) : [];
+        const list = arr.filter(c => c && ((c.name || "").toLowerCase().includes(q) || (c.number || "").toLowerCase().includes(q)));
+        if (list.length === 0) return `<div class="empty-msg">Koi contact nahi mila.</div>`;
+        return list.map(c => `
+          <div class="live-item">
+            <div class="li-top"><span class="li-title">${escapeHtml(c.name || "Unknown")}</span></div>
+            <div class="li-sub">${escapeHtml(c.number || "-")}</div>
+          </div>
+        `).join("");
+      }
+
+      if (name === "calls") {
+        const raw = liveData.call_logs;
+        const arr = raw ? (Array.isArray(raw) ? raw : Object.values(raw)) : [];
+        const list = arr.filter(c => c && ((c.name || "").toLowerCase().includes(q) || (c.number || "").toLowerCase().includes(q)));
+        if (list.length === 0) return `<div class="empty-msg">Koi call log nahi mila.</div>`;
+        return list.map(c => {
+          const tCls = c.type === "Incoming" ? "in" : (c.type === "Outgoing" ? "out" : "miss");
+          const dt = c.date ? new Date(Number(c.date)).toLocaleString() : "";
+          return `
+            <div class="live-item">
+              <div class="li-top">
+                <span class="li-title">${escapeHtml(c.name || "Unknown")}</span>
+                <span class="tag ${tCls}">${escapeHtml(c.type || "Call")}</span>
+              </div>
+              <div class="li-sub">${escapeHtml(c.number || "-")} &bull; ${fmtDur(c.duration)}</div>
+              <div class="li-meta">${escapeHtml(dt)}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      if (name === "sms") {
+        const raw = liveData.sms;
+        const arr = raw ? (Array.isArray(raw) ? raw : Object.values(raw)) : [];
+
+        if (smsViewMode === "threads") {
+          const threads = getSmsThreads(arr).filter(t =>
+            t.address.toLowerCase().includes(q) ||
+            t.messages.some(m => (m.body || "").toLowerCase().includes(q))
+          );
+          if (threads.length === 0) return `<div class="empty-msg">Koi message thread nahi mila.</div>`;
+          return threads.map(t => {
+            const preview = t.latestBody.length > 90 ? t.latestBody.substring(0, 90) + "..." : t.latestBody;
+            return `
+              <div class="live-item clickable" onclick="openSmsThread('${escapeAttr(t.key)}')">
+                <div class="li-top">
+                  <span class="li-title">${escapeHtml(t.address)}<span class="thread-cnt">${t.messages.length}</span></span>
+                  <span class="li-meta">${escapeHtml(fmtShortDate(t.latestDate))}</span>
+                </div>
+                <div class="li-sub">${escapeHtml(preview)}</div>
+              </div>
+            `;
+          }).join("");
+        }
+
+        const list = arr.filter(m => m && ((m.address || "").toLowerCase().includes(q) || (m.body || "").toLowerCase().includes(q)));
+        if (list.length === 0) return `<div class="empty-msg">Koi SMS nahi mila.</div>`;
+        return list.map(m => {
+          const tCls = m.type === "Sent" ? "out" : "in";
+          const dt = m.date ? new Date(Number(m.date)).toLocaleString() : "";
+          return `
+            <div class="live-item">
+              <div class="li-top">
+                <span class="li-title">${escapeHtml(m.address || "Unknown")}</span>
+                <span class="tag ${tCls}">${escapeHtml(m.type || "SMS")}</span>
+              </div>
+              <div class="li-sub">${escapeHtml(m.body || "")}</div>
+              <div class="li-meta">${escapeHtml(dt)}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      if (name === "notifications") {
+        const list = getDedupedNotifications().filter(n =>
+          (n.app_name || "").toLowerCase().includes(q) ||
+          (n.title || "").toLowerCase().includes(q) ||
+          (n.text || "").toLowerCase().includes(q)
+        );
+        if (list.length === 0) return `<div class="empty-msg">Koi notification match nahi hua.</div>`;
+        return list.map(n => {
+          const dt = n.time ? new Date(Number(n.time)).toLocaleString() : "";
+          const isHidden = n.redacted === true || String(n.text || "").toLowerCase().includes("sensitive notification content hidden");
+          return `
+            <div class="live-item">
+              <div class="li-top">
+                <span class="li-title">${escapeHtml(n.app_name || n.pkg || "App")}</span>
+                <span class="li-meta">${escapeHtml(dt)}</span>
+              </div>
+              <div class="li-sub"><strong>${escapeHtml(n.title || "")}</strong>${n.title && n.text ? "<br/>" : ""}${escapeHtml(n.text || "")}</div>
+              ${isHidden ? `<button class="jump-sms-btn" onclick="openDeskWindow('sms')">OTP SMS mein dekhein &rarr;</button>` : ""}
+            </div>
+          `;
+        }).join("");
+      }
+
+      return "";
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, s => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[s]));
+    }
+    function escapeAttr(str) {
+      return String(str)
+        .replace(/\\/g, "\\\\")
+        .replace(/'/g, "\\'")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+  </script>
+</body>
+</html>
